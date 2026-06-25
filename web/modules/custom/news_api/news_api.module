@@ -1,0 +1,22 @@
+<?php
+
+/**
+ * @file
+ * Hooks for the News API module.
+ */
+
+/**
+ * Implements hook_theme().
+ */
+function news_api_theme($existing, $type, $theme, $path) {
+  return [
+    'news_api_editorial_dashboard' => [
+      'variables' => [
+        'intro' => '',
+        'quick_links' => [],
+        'integration_links' => [],
+      ],
+      'template' => 'news-api-editorial-dashboard',
+    ],
+  ];
+}

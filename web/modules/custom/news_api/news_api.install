@@ -1,0 +1,424 @@
+<?php
+
+declare(strict_types=1);
+
+use Drupal\Core\Entity\Entity\EntityFormDisplay;
+use Drupal\Core\Entity\Entity\EntityViewDisplay;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\node\Entity\Node;
+use Drupal\node\Entity\NodeType;
+
+/**
+ * Implements hook_install().
+ */
+function news_api_install(): void {
+  news_api_ensure_editorial_setup();
+}
+
+/**
+ * Create editorial structure for existing installations.
+ */
+function news_api_update_10001(): string {
+  news_api_ensure_editorial_setup();
+  return 'Configured the Article content type, fields, displays and sample content for the React frontend.';
+}
+
+/**
+ * Backfill placeholder editorial content for existing draft articles.
+ */
+function news_api_update_10002(): string {
+  news_api_backfill_article_placeholders();
+  return 'Backfilled editorial content for placeholder Article nodes such as Artigo1.';
+}
+
+/**
+ * Seed four recent Drupal news articles based on official sources.
+ */
+function news_api_update_10003(): string {
+  $created = news_api_seed_recent_drupal_articles();
+  return $created > 0
+    ? "Created {$created} recent Drupal news articles from official sources."
+    : 'Recent Drupal news articles already existed; no new content was created.';
+}
+
+/**
+ * Ensure the Drupal editorial structure exists for the news frontend.
+ */
+function news_api_ensure_editorial_setup(): void {
+  news_api_ensure_article_type();
+  news_api_ensure_body_field();
+  news_api_ensure_summary_field();
+  news_api_ensure_image_field();
+  news_api_ensure_article_displays();
+  news_api_ensure_sample_articles();
+  news_api_backfill_article_placeholders();
+}
+
+/**
+ * Create the article content type when absent.
+ */
+function news_api_ensure_article_type(): void {
+  if (NodeType::load('article')) {
+    return;
+  }
+
+  $type = NodeType::create([
+    'type' => 'article',
+    'name' => 'Article',
+    'description' => 'Editorial news article exposed to the React frontend.',
+    'new_revision' => TRUE,
+    'preview_mode' => DRUPAL_OPTIONAL,
+    'display_submitted' => TRUE,
+  ]);
+  $type->save();
+}
+
+/**
+ * Ensure the body field exists on the article type.
+ */
+function news_api_ensure_body_field(): void {
+  if (!FieldStorageConfig::loadByName('node', 'body')) {
+    FieldStorageConfig::create([
+      'field_name' => 'body',
+      'entity_type' => 'node',
+      'type' => 'text_with_summary',
+      'settings' => [],
+      'cardinality' => 1,
+      'translatable' => TRUE,
+    ])->save();
+  }
+
+  if (!FieldConfig::loadByName('node', 'article', 'body')) {
+    FieldConfig::create([
+      'field_name' => 'body',
+      'entity_type' => 'node',
+      'bundle' => 'article',
+      'label' => 'Body',
+      'required' => TRUE,
+      'translatable' => TRUE,
+      'settings' => [
+        'display_summary' => TRUE,
+        'required_summary' => FALSE,
+      ],
+    ])->save();
+  }
+}
+
+/**
+ * Ensure the summary field exists on the article type.
+ */
+function news_api_ensure_summary_field(): void {
+  if (!FieldStorageConfig::loadByName('node', 'field_summary')) {
+    FieldStorageConfig::create([
+      'field_name' => 'field_summary',
+      'entity_type' => 'node',
+      'type' => 'string_long',
+      'settings' => [],
+      'cardinality' => 1,
+      'translatable' => TRUE,
+    ])->save();
+  }
+
+  if (!FieldConfig::loadByName('node', 'article', 'field_summary')) {
+    FieldConfig::create([
+      'field_name' => 'field_summary',
+      'entity_type' => 'node',
+      'bundle' => 'article',
+      'label' => 'Summary',
+      'required' => FALSE,
+      'translatable' => TRUE,
+      'settings' => [],
+    ])->save();
+  }
+}
+
+/**
+ * Ensure the image field exists on the article type.
+ */
+function news_api_ensure_image_field(): void {
+  if (!FieldStorageConfig::loadByName('node', 'field_image')) {
+    FieldStorageConfig::create([
+      'field_name' => 'field_image',
+      'entity_type' => 'node',
+      'type' => 'image',
+      'settings' => [
+        'target_type' => 'file',
+        'uri_scheme' => 'public',
+        'default_image' => [
+          'uuid' => NULL,
+          'alt' => '',
+          'title' => '',
+          'width' => NULL,
+          'height' => NULL,
+        ],
+      ],
+      'cardinality' => 1,
+      'translatable' => TRUE,
+    ])->save();
+  }
+
+  if (!FieldConfig::loadByName('node', 'article', 'field_image')) {
+    FieldConfig::create([
+      'field_name' => 'field_image',
+      'entity_type' => 'node',
+      'bundle' => 'article',
+      'label' => 'Image',
+      'required' => FALSE,
+      'translatable' => TRUE,
+      'settings' => [
+        'file_directory' => 'news-images',
+        'file_extensions' => 'png gif jpg jpeg webp',
+        'alt_field' => TRUE,
+        'alt_field_required' => FALSE,
+        'title_field' => FALSE,
+        'title_field_required' => FALSE,
+        'max_resolution' => '',
+        'min_resolution' => '',
+      ],
+    ])->save();
+  }
+}
+
+/**
+ * Configure basic form and view displays for article content.
+ */
+function news_api_ensure_article_displays(): void {
+  $form_display = EntityFormDisplay::load('node.article.default') ?: EntityFormDisplay::create([
+    'targetEntityType' => 'node',
+    'bundle' => 'article',
+    'mode' => 'default',
+    'status' => TRUE,
+  ]);
+
+  $form_display->setComponent('title', [
+    'type' => 'string_textfield',
+    'weight' => -5,
+    'settings' => [
+      'size' => 60,
+      'placeholder' => '',
+    ],
+  ]);
+  $form_display->setComponent('field_summary', [
+    'type' => 'string_textarea',
+    'weight' => 0,
+    'settings' => [
+      'rows' => 3,
+      'placeholder' => 'Short summary used by the React frontend cards.',
+    ],
+  ]);
+  $form_display->setComponent('field_image', [
+    'type' => 'image_image',
+    'weight' => 5,
+    'settings' => [
+      'progress_indicator' => 'throbber',
+      'preview_image_style' => 'thumbnail',
+    ],
+  ]);
+  $form_display->setComponent('body', [
+    'type' => 'text_textarea_with_summary',
+    'weight' => 10,
+    'settings' => [
+      'rows' => 9,
+      'summary_rows' => 3,
+      'show_summary' => TRUE,
+      'placeholder' => '',
+    ],
+  ]);
+  $form_display->save();
+
+  $view_display = EntityViewDisplay::load('node.article.default') ?: EntityViewDisplay::create([
+    'targetEntityType' => 'node',
+    'bundle' => 'article',
+    'mode' => 'default',
+    'status' => TRUE,
+  ]);
+
+  $view_display->setComponent('field_image', [
+    'label' => 'hidden',
+    'type' => 'image',
+    'weight' => -10,
+    'settings' => [
+      'image_style' => 'large',
+      'image_link' => '',
+    ],
+  ]);
+  $view_display->setComponent('field_summary', [
+    'label' => 'hidden',
+    'type' => 'basic_string',
+    'weight' => 0,
+    'settings' => [],
+  ]);
+  $view_display->setComponent('body', [
+    'label' => 'hidden',
+    'type' => 'text_default',
+    'weight' => 10,
+    'settings' => [],
+  ]);
+  $view_display->save();
+}
+
+/**
+ * Seed example content when no published article exists yet.
+ */
+function news_api_ensure_sample_articles(): void {
+  $storage = \Drupal::entityTypeManager()->getStorage('node');
+  $ids = $storage->getQuery()
+    ->condition('type', 'article')
+    ->condition('status', 1)
+    ->accessCheck(FALSE)
+    ->range(0, 1)
+    ->execute();
+
+  if (!empty($ids)) {
+    return;
+  }
+
+  $articles = [
+    [
+      'title' => 'Drupal e React ligados por webservice',
+      'summary' => 'O portal passa a usar o Drupal como backoffice editorial e o React como frontend público.',
+      'body' => '<p>Esta notícia de exemplo confirma a integração entre o CMS Drupal e o frontend React.</p><p>O conteúdo é criado no Drupal e disponibilizado através do endpoint <code>/api/news</code>.</p>',
+    ],
+    [
+      'title' => 'Equipa editorial com workflow simplificado',
+      'summary' => 'Os editores podem criar notícias no tipo de conteúdo Article sem configurar campos manualmente.',
+      'body' => '<p>O módulo custom garante que a estrutura editorial está pronta à instalação.</p><p>Isso reduz trabalho manual e acelera a publicação de notícias.</p>',
+    ],
+    [
+      'title' => 'Frontend React pronto para consumir notícias',
+      'summary' => 'A aplicação React apresenta lista e detalhe das notícias publicadas no Drupal.',
+      'body' => '<p>O frontend consome a API customizada do Drupal e mostra cada notícia com título, resumo e corpo.</p><p>Quando existir imagem editorial, ela também é exposta pelo webservice.</p>',
+    ],
+  ];
+
+  foreach ($articles as $article) {
+    $node = Node::create([
+      'type' => 'article',
+      'title' => $article['title'],
+      'field_summary' => $article['summary'],
+      'body' => [
+        'value' => $article['body'],
+        'format' => 'basic_html',
+        'summary' => $article['summary'],
+      ],
+      'status' => 1,
+    ]);
+    $node->save();
+  }
+}
+
+/**
+ * Fill placeholder content for manually created articles with empty fields.
+ */
+function news_api_backfill_article_placeholders(): void {
+  $storage = \Drupal::entityTypeManager()->getStorage('node');
+  $ids = $storage->getQuery()
+    ->condition('type', 'article')
+    ->condition('title', 'Artigo1')
+    ->accessCheck(FALSE)
+    ->execute();
+
+  if (empty($ids)) {
+    return;
+  }
+
+  $nodes = $storage->loadMultiple($ids);
+  foreach ($nodes as $node) {
+    $current_summary = $node->hasField('field_summary') ? trim((string) $node->get('field_summary')->value) : '';
+    $current_body = $node->hasField('body') ? trim((string) $node->get('body')->value) : '';
+
+    if ($current_summary !== '' && $current_body !== '') {
+      continue;
+    }
+
+    if ($node->hasField('field_summary')) {
+      $node->set('field_summary', 'Primeira notícia editorial do portal, explicando como o Drupal publica conteúdo e o React o apresenta ao público.');
+    }
+
+    if ($node->hasField('body')) {
+      $node->set('body', [
+        'value' => '<p>O artigo <strong>Artigo1</strong> passou a ter conteúdo editorial de exemplo para demonstrar a integração entre o Drupal e o frontend React.</p><p>No Drupal, os editores podem criar, rever e publicar notícias. Depois disso, o módulo <code>news_api</code> expõe esses artigos no endpoint <code>/api/news</code>, que é consumido pelo portal React.</p><p>Este fluxo permite separar claramente o backoffice editorial da experiência pública do site, mantendo a gestão de conteúdos simples e a apresentação moderna.</p>',
+        'format' => 'basic_html',
+        'summary' => 'Primeira notícia editorial do portal, explicando como o Drupal publica conteúdo e o React o apresenta ao público.',
+      ]);
+    }
+
+    if (!$node->isPublished()) {
+      $node->setPublished(TRUE);
+    }
+
+    $node->save();
+  }
+}
+
+/**
+ * Create recent Drupal editorial articles when they do not exist yet.
+ */
+function news_api_seed_recent_drupal_articles(): int {
+  $articles = [
+    [
+      'title' => 'Drupal 11.2.2 chegou com hotfix para produção',
+      'summary' => 'A release de 26 de junho de 2025 trouxe um hotfix para a linha Drupal 11 e mantém cobertura de segurança até junho de 2026.',
+      'body' => '<p>O Drupal 11.2.2 foi publicado em <strong>26 de junho de 2025</strong> como uma release de correção pronta para ambientes de produção.</p><p>Segundo as notas oficiais, esta versão corrige um problema de compatibilidade com <code>phpcs 1.1.0</code> e mantém a linha <code>11.2.x</code> com cobertura de segurança até <strong>junho de 2026</strong>.</p><p>Para equipas que já estão na linha Drupal 11, a atualização é relevante porque reduz risco operacional e evita bloqueios no ecossistema Composer durante manutenção e CI.</p><p><a href="https://www.drupal.org/project/drupal/releases/11.2.2" target="_blank" rel="noopener noreferrer">Fonte oficial: Drupal 11.2.2</a></p>',
+      'created' => strtotime('2025-06-26 14:01:00 UTC'),
+    ],
+    [
+      'title' => 'Drupal 10.5.1 reforça estabilidade da rama 10.x',
+      'summary' => 'A atualização de 26 de junho de 2025 confirma a linha 10.5.x como release suportada até junho de 2026 e corrige incompatibilidades de tooling.',
+      'body' => '<p>A versão <strong>Drupal 10.5.1</strong>, publicada em <strong>26 de junho de 2025</strong>, foi apresentada como uma patch release pronta para produção.</p><p>As notas oficiais indicam que a linha <code>10.5.x</code> recebe suporte de segurança até <strong>junho de 2026</strong>, enquanto versões anteriores exigem atualização rápida para se manterem suportadas.</p><p>Na prática, esta release interessa sobretudo a equipas que ainda não migraram para Drupal 11, mas precisam de estabilidade, correções de bugs e continuidade de suporte.</p><p><a href="https://www.drupal.org/project/drupal/releases/10.5.1" target="_blank" rel="noopener noreferrer">Fonte oficial: Drupal 10.5.1</a></p>',
+      'created' => strtotime('2025-06-26 14:10:00 UTC'),
+    ],
+    [
+      'title' => 'Drupal CMS 2.0 aposta em Canvas, templates rápidos e AI opcional',
+      'summary' => 'A nova proposta oficial de Drupal CMS destaca construção visual de páginas, instalação de templates em menos de três minutos e ganhos de performance.',
+      'body' => '<p>A página oficial do <strong>Drupal CMS 2.0</strong> apresenta uma proposta focada em equipas de marketing, design e conteúdo, sem abdicar da base open source do ecossistema Drupal.</p><p>Entre os destaques publicados estão <strong>Drupal Canvas</strong> para construção visual, templates instaláveis em menos de três minutos, integrações de marketing com um clique, ferramentas de AI opcionais com governance e ganhos de performance estimados entre <strong>26% e 33%</strong>.</p><p>O posicionamento é claro: simplificar o arranque de projetos e reduzir o tempo entre planeamento, criação de páginas e lançamento público.</p><p><a href="https://new.drupal.org/drupal-cms" target="_blank" rel="noopener noreferrer">Fonte oficial: Drupal CMS</a></p>',
+      'created' => strtotime('2026-01-15 09:00:00 UTC'),
+    ],
+    [
+      'title' => 'Drupal AI promove controlo, governance e flexibilidade open source',
+      'summary' => 'A oferta oficial de Drupal AI destaca colaboração humano-AI, requisitos de soberania de dados e liberdade para escolher modelos e infraestrutura.',
+      'body' => '<p>A comunicação oficial sobre <strong>Drupal AI</strong> posiciona a plataforma como uma solução open source para integrar AI em experiências digitais sem perder controlo editorial.</p><p>Os pilares destacados incluem colaboração entre humanos e AI, governance fiável para requisitos de privacidade e regulação, e flexibilidade para cada organização escolher o modelo e a infraestrutura onde a AI corre.</p><p>Para projetos institucionais e enterprise, isto reforça uma mensagem importante: usar AI sem ficar preso a fornecedores fechados nem abdicar de revisão humana.</p><p><a href="https://new.drupal.org/ai" target="_blank" rel="noopener noreferrer">Fonte oficial: Drupal AI</a></p>',
+      'created' => strtotime('2026-02-20 10:00:00 UTC'),
+    ],
+  ];
+
+  $created = 0;
+  foreach ($articles as $article) {
+    if (news_api_article_exists($article['title'])) {
+      continue;
+    }
+
+    $node = Node::create([
+      'type' => 'article',
+      'title' => $article['title'],
+      'field_summary' => $article['summary'],
+      'body' => [
+        'value' => $article['body'],
+        'format' => 'basic_html',
+        'summary' => $article['summary'],
+      ],
+      'status' => 1,
+      'created' => $article['created'],
+      'changed' => $article['created'],
+    ]);
+    $node->save();
+    $created++;
+  }
+
+  return $created;
+}
+
+/**
+ * Check if an article title already exists.
+ */
+function news_api_article_exists(string $title): bool {
+  $ids = \Drupal::entityTypeManager()->getStorage('node')->getQuery()
+    ->condition('type', 'article')
+    ->condition('title', $title)
+    ->accessCheck(FALSE)
+    ->range(0, 1)
+    ->execute();
+
+  return !empty($ids);
+}

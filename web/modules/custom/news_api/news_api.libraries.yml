@@ -1,0 +1,5 @@
+editorial_dashboard:
+  version: 1.x
+  css:
+    theme:
+      css/editorial-dashboard.css: {}

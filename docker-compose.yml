@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  db:
+    image: mariadb:10.6
+    restart: always
+    environment:
+      MYSQL_DATABASE: drupal
+      MYSQL_USER: drupal
+      MYSQL_PASSWORD: drupal
+      MYSQL_ROOT_PASSWORD: drupal_root
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - webnet
+
+  drupal:
+    image: drupal:10-apache
+    depends_on:
+      - db
+    ports:
+      - "8888:80"
+    environment:
+      DRUPAL_DB_HOST: db
+      DRUPAL_DB_NAME: drupal
+      DRUPAL_DB_USER: drupal
+      DRUPAL_DB_PASSWORD: drupal
+    volumes:
+      - ./web:/var/www/html
+      - ./vendor:/var/www/vendor
+      - ./autoload.php:/var/www/autoload.php
+      - ./composer.json:/var/www/composer.json
+      - ./composer.lock:/var/www/composer.lock
+    networks:
+      - webnet
+
+  frontend:
+    image: node:20
+    working_dir: /app
+    volumes:
+      - ./frontend:/app:cached
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=
+      - VITE_DRUPAL_URL=http://localhost:8888
+      - VITE_PROXY_TARGET=http://drupal
+    command: sh -c "npm install --silent && npm run dev -- --host 0.0.0.0"
+    networks:
+      - webnet
+
+volumes:
+  db_data:
+
+networks:
+  webnet:
+    driver: bridge

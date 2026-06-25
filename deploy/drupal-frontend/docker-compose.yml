@@ -1,0 +1,35 @@
+services:
+  drupal:
+    image: drupal:10-apache
+    restart: unless-stopped
+    environment:
+      DRUPAL_DEPLOYMENT: ${DRUPAL_DEPLOYMENT:-raspberry}
+      DRUPAL_DB_HOST: ${DRUPAL_DB_HOST:-192.168.1.207}
+      DRUPAL_DB_PORT: ${DRUPAL_DB_PORT:-3306}
+      DRUPAL_DB_NAME: ${DRUPAL_DB_NAME:-drupal}
+      DRUPAL_DB_USER: ${DRUPAL_DB_USER:-drupal}
+      DRUPAL_DB_PASSWORD: ${DRUPAL_DB_PASSWORD}
+      DRUPAL_HASH_SALT: ${DRUPAL_HASH_SALT}
+    ports:
+      - "8080:80"
+    volumes:
+      - ../../web:/var/www/html
+      - ../../vendor:/var/www/vendor
+      - ../../autoload.php:/var/www/autoload.php
+      - ../../composer.json:/var/www/composer.json:ro
+      - ../../composer.lock:/var/www/composer.lock:ro
+      - drupal_private:/var/www/private
+
+  frontend:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - drupal
+    ports:
+      - "5173:80"
+    volumes:
+      - ../../frontend/dist:/usr/share/nginx/html:ro
+      - ./nginx-frontend.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  drupal_private:

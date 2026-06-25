@@ -1,0 +1,11 @@
+name: News API
+type: module
+description: 'Provides a simple JSON API for published Article nodes for the React frontend.'
+core_version_requirement: ^9 || ^10
+package: Custom
+version: 1.0
+dependencies:
+  - drupal:file
+  - drupal:image
+  - drupal:node
+  - drupal:text

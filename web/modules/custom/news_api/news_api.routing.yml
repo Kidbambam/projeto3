@@ -1,0 +1,25 @@
+news_api.list:
+  path: '/api/news'
+  defaults:
+    _controller: '\Drupal\news_api\Controller\NewsApiController::list'
+  requirements:
+    _permission: 'access content'
+
+news_api.item:
+  path: '/api/news/{id}'
+  defaults:
+    _controller: '\Drupal\news_api\Controller\NewsApiController::item'
+  requirements:
+    _permission: 'access content'
+  options:
+    parameters:
+      id:
+        type: 'integer'
+
+news_api.editorial_dashboard:
+  path: '/editorial'
+  defaults:
+    _controller: '\Drupal\news_api\Controller\NewsApiController::editorialDashboard'
+    _title: 'Editorial dashboard'
+  requirements:
+    _permission: 'access administration pages'

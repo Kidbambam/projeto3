@@ -1,0 +1,42 @@
+# Dependencies
+/vendor/
+/frontend/node_modules/
+
+# Build output
+/frontend/dist/
+/dist/
+/.vite/
+
+# Local environments and secrets
+/.env
+/.env.*
+/frontend/.env
+/frontend/.env.*
+!/deploy/db/.env.example
+!/deploy/drupal-frontend/.env.example
+!/frontend/.env.example
+
+# Drupal local/runtime files
+/.ddev/
+/web/sites/default/files/
+/web/sites/default/settings.local.php
+/web/sites/default/settings.ddev.php
+
+# Project dumps and archives
+/*.sql
+/*.sql.gz
+/*.zip
+/*.tar
+/*.tar.gz
+
+# Logs
+/*.log
+/logs/
+
+# OS/editor files
+.DS_Store
+.idea/
+.vscode/
+
+# Local tools
+/.tools/
